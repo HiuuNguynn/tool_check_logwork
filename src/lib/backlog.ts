@@ -251,9 +251,16 @@ export async function fetchIssues(
 /** Số parent id mỗi lần gọi, để URL không quá dài. */
 const PARENT_BATCH_SIZE = 50;
 
+/** Chặn vòng lặp nếu dữ liệu cha-con bất thường; thực tế mới thấy tới cấp cháu. */
+const MAX_CHILD_DEPTH = 5;
+
 /**
- * Gom task con (mọi trạng thái) theo từng G-Task và cộng Actual Hours.
- * Backlog chỉ có 1 cấp cha-con nên không cần đệ quy.
+ * Gom task con và task cháu (mọi trạng thái) theo từng G-Task. Backlog cho lồng
+ * nhiều cấp (VD MDOC: G-Task → Task gom việc → Task từng ngày) nhưng lọc theo
+ * `parentIssueId` chỉ trả con trực tiếp, nên đọc lần lượt từng cấp.
+ *
+ * Actual Hours chỉ cộng task con trực tiếp như trước: dữ liệu thật chưa thống
+ * nhất task cấp 2 đã gồm giờ của cấp 3 hay chưa, cộng thêm cấp 3 có thể bị trùng.
  */
 export async function fetchChildTotals(
   creds: Credentials,
@@ -261,19 +268,31 @@ export async function fetchChildTotals(
 ): Promise<{ totals: Record<number, ChildTotal>; truncated: boolean }> {
   const totals: Record<number, ChildTotal> = {};
   for (const id of parentIds) totals[id] = { tasks: [], actualHours: 0 };
+  // id ticket -> id G-Task gốc, để gắn ticket cháu vào đúng G-Task.
+  const rootOf = new Map<number, number>(parentIds.map((id) => [id, id]));
   let truncated = false;
+  let level = parentIds;
 
-  for (let start = 0; start < parentIds.length; start += PARENT_BATCH_SIZE) {
-    const result = await fetchIssuePages(creds, {
-      "parentIssueId[]": parentIds.slice(start, start + PARENT_BATCH_SIZE),
-    });
-    truncated = truncated || result.truncated;
-    for (const child of result.issues) {
-      const total = child.parentIssueId ? totals[child.parentIssueId] : undefined;
-      if (!total) continue;
-      total.tasks.push(toChildTask(child));
-      total.actualHours = round2(total.actualHours + (child.actualHours ?? 0));
+  for (let depth = 1; depth <= MAX_CHILD_DEPTH && level.length; depth += 1) {
+    const next: number[] = [];
+    for (let start = 0; start < level.length; start += PARENT_BATCH_SIZE) {
+      const result = await fetchIssuePages(creds, {
+        "parentIssueId[]": level.slice(start, start + PARENT_BATCH_SIZE),
+      });
+      truncated = truncated || result.truncated;
+      for (const child of result.issues) {
+        const rootId = child.parentIssueId ? rootOf.get(child.parentIssueId) : undefined;
+        if (rootId === undefined || rootOf.has(child.id)) continue;
+        rootOf.set(child.id, rootId);
+        next.push(child.id);
+        const total = totals[rootId];
+        total.tasks.push(toChildTask(child, depth));
+        if (depth === 1) {
+          total.actualHours = round2(total.actualHours + (child.actualHours ?? 0));
+        }
+      }
     }
+    level = next;
   }
 
   return { totals, truncated };

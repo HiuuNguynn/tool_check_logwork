@@ -153,7 +153,9 @@ export function GroupTaskTable({ rows, domain, checks, teamConfig, onUpdate }: P
                       <div className="font-medium text-slate-900">
                         {formatHours(row.childActualHours)}
                       </div>
-                      <div className="text-xs text-slate-400">{row.children.length} task con</div>
+                      <div className="text-xs text-slate-400">
+                        <ChildCount tasks={row.children} />
+                      </div>
                     </Td>
                     <Td>
                       <RequiredSubtasks row={row} />
@@ -243,6 +245,35 @@ function RequiredSubtasks({ row }: { row: GroupTaskRow }) {
   );
 }
 
+function ChildCount({ tasks }: { tasks: ChildTask[] }) {
+  const grandchildren = tasks.filter((task) => task.depth > 1).length;
+  const children = tasks.length - grandchildren;
+  return (
+    <>
+      {children} task con
+      {grandchildren > 0 && ` · ${grandchildren} task cháu`}
+    </>
+  );
+}
+
+/** Xếp task cháu ngay dưới task cha của nó, giữ nguyên thứ tự trong cùng một cấp. */
+function treeOrder(tasks: ChildTask[]): ChildTask[] {
+  const byParent = new Map<number, ChildTask[]>();
+  for (const task of tasks) {
+    if (task.depth === 1 || task.parentIssueId === null) continue;
+    const siblings = byParent.get(task.parentIssueId);
+    if (siblings) siblings.push(task);
+    else byParent.set(task.parentIssueId, [task]);
+  }
+  const ordered: ChildTask[] = [];
+  const visit = (task: ChildTask) => {
+    ordered.push(task);
+    for (const child of byParent.get(task.id) ?? []) visit(child);
+  };
+  for (const task of tasks) if (task.depth === 1) visit(task);
+  return ordered;
+}
+
 /** Cao vừa khoảng 10 task con, dài hơn thì cuộn — G-Task lớn có tới hàng trăm task con. */
 function ChildTaskTable({
   tasks,
@@ -273,7 +304,7 @@ function ChildTaskTable({
           </tr>
         </thead>
         <tbody>
-          {tasks.map((task) => {
+          {treeOrder(tasks).map((task) => {
             const evaluated = isEvaluatedSubtask(
               task,
               resolveProjectConfig(teamConfig, task.projectId),
@@ -282,7 +313,15 @@ function ChildTaskTable({
             const violations = checks.get(task.id)?.violations ?? [];
             return (
               <tr key={task.id} className="border-t border-slate-200/70">
-                <td className="py-1.5 pr-3">
+                <td
+                  className="py-1.5 pr-3 whitespace-nowrap"
+                  style={{ paddingLeft: (task.depth - 1) * 16 }}
+                >
+                  {task.depth > 1 && (
+                    <span className="mr-1 text-slate-400" title="Task cháu (con của task con)">
+                      ↳
+                    </span>
+                  )}
                   <a
                     href={`https://${domain}/view/${task.issueKey}`}
                     target="_blank"

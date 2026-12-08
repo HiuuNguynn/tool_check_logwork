@@ -179,6 +179,9 @@ export type MemberRow = {
 /** Task con của G-Task, chỉ giữ field cần hiển thị (bỏ description… cho nhẹ). */
 export type ChildTask = {
   id: number;
+  parentIssueId: number | null;
+  /** 1 = con trực tiếp của G-Task, 2 = cháu (con của task con), … */
+  depth: number;
   issueKey: string;
   summary: string;
   projectId: number;
@@ -246,9 +249,9 @@ export type MemberCompliance = {
 };
 
 export type ChildTotal = {
-  /** Danh sách task con, để bung ra xem trong tab G-Task. */
+  /** Task con và task cháu, để bung ra xem và kiểm tra trong tab G-Task. */
   tasks: ChildTask[];
-  /** Tổng Actual Hours của các task con, task con chưa điền tính là 0. */
+  /** Tổng Actual Hours của task con trực tiếp (không cộng cháu), chưa điền tính là 0. */
   actualHours: number;
 };
 

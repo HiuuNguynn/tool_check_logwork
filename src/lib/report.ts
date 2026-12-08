@@ -339,9 +339,12 @@ export function isFinishedStatus(status: { id: number; name: string } | undefine
   return status.id === CLOSED_STATUS_ID || /^cancel/i.test(status.name.trim());
 }
 
-export function toChildTask(issue: BacklogIssue): ChildTask {
+/** @param depth 1 = con trực tiếp của G-Task, 2 = cháu, … */
+export function toChildTask(issue: BacklogIssue, depth: number): ChildTask {
   return {
     id: issue.id,
+    parentIssueId: issue.parentIssueId ?? null,
+    depth,
     issueKey: issue.issueKey,
     summary: issue.summary,
     projectId: issue.projectId,
