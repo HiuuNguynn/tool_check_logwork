@@ -23,9 +23,12 @@ qua **tool ACMS** (Time dự án) — không gộp chung, để dễ đối chi�
 Hours Backlog hay rule 8h/ngày. Có nút **Chỉ hiện ngày lệch** để lọc nhanh những
 ngày cần sửa.
 
-Tool lấy **tất cả loại ticket**, chỉ loại trừ **GTask** (ticket gộp/umbrella dùng để
-tổng hợp nhiều ticket con — hours của nó là cộng dồn nên tính riêng sẽ bị trùng lặp).
-GTask được xem riêng ở tab G-Task của màn PM.
+Tool lấy **tất cả loại ticket**, chỉ loại trừ ticket gom việc: **GTask** (ticket
+gộp/umbrella dùng để tổng hợp nhiều ticket con — hours của nó là cộng dồn nên tính
+riêng sẽ bị trùng lặp) và **ticket đang có ticket con** (VD MDOC: Task cấp 2 kéo dài
+nhiều ngày, giờ làm thật log ở task cháu từng ngày — tính nó thì ngày Due Date bị báo
+sai rule và giờ điền trên nó bị cộng trùng). Hai loại này được xem riêng ở tab G-Task
+của màn PM, vẫn bị check subtask bắt buộc và Tuân thủ dữ liệu ở đó.
 
 ### Màn PM (`/pm`)
 

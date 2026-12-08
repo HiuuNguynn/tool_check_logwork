@@ -229,17 +229,27 @@ export async function fetchIssues(
     : [{}];
 
   const byId = new Map<number, BacklogIssue>();
+  const parentIds = new Set<number>();
   let truncated = false;
 
   for (const range of ranges) {
     const result = await fetchIssuePages(creds, { ...base, ...range });
     truncated = truncated || result.truncated;
     for (const issue of result.issues) byId.set(issue.id, issue);
+
+    // Ticket đang có ticket con (Backlog: parentChild=4), cùng điều kiện lọc.
+    const parents = await fetchIssuePages(creds, { ...base, ...range, parentChild: 4 });
+    truncated = truncated || parents.truncated;
+    for (const issue of parents.issues) parentIds.add(issue.id);
   }
 
-  // Lấy tất cả các loại ticket, chỉ loại trừ GTask (ticket gộp/umbrella dùng để
-  // tổng hợp — hours của nó là cộng dồn từ các ticket con nên không tính riêng).
-  const issues = [...byId.values()].filter((issue) => !isGroupTask(issue, config));
+  // Lấy tất cả các loại ticket, chỉ loại trừ ticket gom việc: G-Task, và ticket
+  // có ticket con (VD MDOC: Task cấp 2 kéo dài nhiều ngày, giờ làm thật log ở task
+  // cháu từng ngày). Tính cả chúng thì ngày Due Date của ticket gom việc bị báo sai
+  // rule, còn giờ điền trên nó bị cộng trùng với giờ của ticket con.
+  const issues = [...byId.values()].filter(
+    (issue) => !isGroupTask(issue, config) && !parentIds.has(issue.id),
+  );
 
   return {
     issues,
