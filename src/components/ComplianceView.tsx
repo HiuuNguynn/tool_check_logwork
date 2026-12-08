@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useState } from "react";
 
 import { COMPLIANCE_THRESHOLD } from "@/lib/compliance";
@@ -10,8 +11,8 @@ type Props = {
   /** Khoảng ngày đã dùng để lọc subtask. */
   range: { from: string; to: string };
   domain: string;
-  /** Có ít nhất 1 subtask thuộc project đã tạo field Reschedule. */
-  hasRescheduleField: boolean;
+  /** Field dời hạn mà có project trong kết quả chưa tạo (tên theo Cấu hình team). */
+  missingFields: string[];
   dueHistory: {
     /** Số subtask đã đọc lịch sử sửa Due Date / tổng số subtask được kiểm tra. */
     read: number;
@@ -42,7 +43,7 @@ export function ComplianceView({
   members,
   range,
   domain,
-  hasRescheduleField,
+  missingFields,
   dueHistory,
   onLoadDueHistory,
 }: Props) {
@@ -105,10 +106,14 @@ export function ComplianceView({
           </span>
         </div>
         {dueHistory.error && <p className="text-rose-700">{dueHistory.error}</p>}
-        {!hasRescheduleField && (
+        {missingFields.length > 0 && (
           <p className="text-amber-800">
-            Project chưa tạo field <strong>Reschedule / Reschedule Reason / Reschedule
-            Evidence</strong> nên chưa kiểm tra được quy trình dời hạn.
+            Có project chưa tạo field <strong>{missingFields.join(" / ")}</strong> nên chưa
+            kiểm tra được phần dời hạn tương ứng. Nếu project đặt tên khác, khai tên đúng ở{" "}
+            <Link href="/config" className="font-medium underline">
+              Cấu hình team
+            </Link>
+            .
           </p>
         )}
       </div>

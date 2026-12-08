@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -7,7 +8,6 @@ import {
   decodeAcmsToken,
   type Settings,
 } from "@/lib/settings";
-import { DEFAULT_FIELD_MAPPING } from "@/lib/types";
 
 type Props = {
   open: boolean;
@@ -171,48 +171,14 @@ export function SettingsDialog({ open, settings, onClose, onSave }: Props) {
             />
           </Field>
 
-          <details className="rounded-lg border border-slate-200 px-3 py-2">
-            <summary className="cursor-pointer text-sm font-medium text-slate-700">
-              Tên custom field (chỉ đổi khi project dùng tên khác)
-            </summary>
-            <div className="mt-3 space-y-3">
-              <Field label="Re-estimate hours">
-                <input
-                  value={draft.mapping.reEstimateHours}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      mapping: {
-                        ...draft.mapping,
-                        reEstimateHours: event.target.value,
-                      },
-                    })
-                  }
-                  placeholder={DEFAULT_FIELD_MAPPING.reEstimateHours}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Actual End-date">
-                <input
-                  value={draft.mapping.actualEndDate}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      mapping: {
-                        ...draft.mapping,
-                        actualEndDate: event.target.value,
-                      },
-                    })
-                  }
-                  placeholder={DEFAULT_FIELD_MAPPING.actualEndDate}
-                  className={inputClass}
-                />
-              </Field>
-              <p className="text-xs text-slate-500">
-                So khớp không phân biệt hoa thường, dấu cách và dấu gạch ngang.
-              </p>
-            </div>
-          </details>
+          <p className="text-xs text-slate-500">
+            Tên custom field và loại issue của từng project giờ cấu hình chung cho cả team
+            ở trang{" "}
+            <Link href="/config" className="font-medium text-blue-700 hover:underline">
+              Cấu hình team
+            </Link>
+            .
+          </p>
 
           {test.kind === "ok" && (
             <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">

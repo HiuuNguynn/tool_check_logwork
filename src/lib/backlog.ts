@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { DUE_HISTORY_LIMIT } from "./compliance";
 import { isFinishedStatus, round2, toChildTask } from "./report";
+import { matchesAny, resolveProjectConfig, type TeamConfig } from "./team-config";
 
 export const PAGE_SIZE = 100;
 export const MAX_PAGES = 25;
@@ -140,6 +141,18 @@ function fetchIssueTypes(creds: Credentials, projectId: number) {
   return backlogFetch<BacklogIssueType[]>(creds, `/projects/${projectId}/issueTypes`);
 }
 
+/** Tên custom field và loại issue của project, cho trang Cấu hình team. */
+export async function fetchProjectMeta(creds: Credentials, projectId: number) {
+  const [customFields, issueTypes] = await Promise.all([
+    backlogFetch<{ id: number; name: string }[]>(creds, `/projects/${projectId}/customFields`),
+    fetchIssueTypes(creds, projectId),
+  ]);
+  return {
+    customFields: customFields.map((field) => field.name),
+    issueTypes: issueTypes.map((type) => type.name),
+  };
+}
+
 /** Thao tác ghi duy nhất của app: chỉ đổi Actual Hours, không đụng field khác. */
 export function updateActualHours(
   creds: Credentials,
@@ -184,13 +197,12 @@ export type IssueQuery = {
   until: string | null;
 };
 
-/** "GTask" / "G-Task" / "g task" đều coi là ticket gộp, không tính vào logwork. */
-function isGroupTaskType(name: string | undefined): boolean {
-  return (name ?? "").toLowerCase().replace(/[\s_-]+/g, "") === "gtask";
-}
-
-export function isGroupTask(issue: BacklogIssue): boolean {
-  return isGroupTaskType(issue.issueType?.name);
+/** Loại issue nào là G-Task do Cấu hình team quyết định, mặc định "GTask" (cả "G-Task", "g task"). */
+export function isGroupTask(issue: BacklogIssue, config: TeamConfig): boolean {
+  return matchesAny(
+    issue.issueType?.name,
+    resolveProjectConfig(config, issue.projectId).groupTaskTypes,
+  );
 }
 
 /**
@@ -201,6 +213,7 @@ export function isGroupTask(issue: BacklogIssue): boolean {
 export async function fetchIssues(
   creds: Credentials,
   query: IssueQuery,
+  config: TeamConfig,
 ): Promise<IssuesResponse> {
   const base: Query = {
     "projectId[]": query.projectIds,
@@ -226,7 +239,7 @@ export async function fetchIssues(
 
   // Lấy tất cả các loại ticket, chỉ loại trừ GTask (ticket gộp/umbrella dùng để
   // tổng hợp — hours của nó là cộng dồn từ các ticket con nên không tính riêng).
-  const issues = [...byId.values()].filter((issue) => !isGroupTask(issue));
+  const issues = [...byId.values()].filter((issue) => !isGroupTask(issue, config));
 
   return {
     issues,
@@ -277,13 +290,16 @@ export async function fetchChildTotals(
 export async function fetchGroupTasks(
   creds: Credentials,
   query: { projectIds: number[]; from: string; to: string },
+  config: TeamConfig,
 ): Promise<GroupTasksResponse> {
   const typeLists = await Promise.all(
     query.projectIds.map((projectId) => fetchIssueTypes(creds, projectId)),
   );
   const typeIds = typeLists
     .flat()
-    .filter((type) => isGroupTaskType(type.name))
+    .filter((type) =>
+      matchesAny(type.name, resolveProjectConfig(config, type.projectId).groupTaskTypes),
+    )
     .map((type) => type.id);
   if (!typeIds.length) return { issues: [], childTotals: {}, truncated: false };
 

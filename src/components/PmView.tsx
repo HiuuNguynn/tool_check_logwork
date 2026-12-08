@@ -13,9 +13,11 @@ import {
   checkSubtask,
   DUE_HISTORY_LIMIT,
   evaluatedSubtaskIds,
-  hasRescheduleField,
+  missingRescheduleFields,
 } from "@/lib/compliance";
 import { isEvaluatedSubtask } from "@/lib/subtask";
+import { resolveProjectConfig } from "@/lib/team-config";
+import { useTeamConfig } from "@/lib/use-team-config";
 import { firstDayOfMonth, lastDayOfMonth, shiftDays, todayKey } from "@/lib/date";
 import {
   buildMemberMatrix,
@@ -90,6 +92,7 @@ export function PmView() {
   const searchParams = useSearchParams();
 
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const { config: teamConfig } = useTeamConfig();
   const [ready, setReady] = useState(false);
 
   const [me, setMe] = useState<Me | null>(null);
@@ -219,8 +222,10 @@ export function PmView() {
 
   const rows = useMemo<IssueRow[]>(() => {
     if (!issues) return [];
-    return issues.map((issue) => toIssueRow(issue, settings.mapping));
-  }, [issues, settings.mapping]);
+    return issues.map((issue) =>
+      toIssueRow(issue, resolveProjectConfig(teamConfig, issue.projectId).fields),
+    );
+  }, [issues, teamConfig]);
 
   const memberRows = useMemo<MemberRow[]>(() => {
     if (!issues) return [];
@@ -249,7 +254,14 @@ export function PmView() {
     if (!groupTasks) return [];
     const today = todayKey();
     return groupTasks.issues
-      .map((issue) => toGroupTaskRow(issue, groupTasks.childTotals[issue.id], today))
+      .map((issue) =>
+        toGroupTaskRow(
+          issue,
+          groupTasks.childTotals[issue.id],
+          today,
+          resolveProjectConfig(teamConfig, issue.projectId),
+        ),
+      )
       .sort(
         (a, b) =>
           Number(b.dueAlert) + Number(b.actualMismatch) -
@@ -257,17 +269,17 @@ export function PmView() {
           (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999") ||
           a.issueKey.localeCompare(b.issueKey),
       );
-  }, [groupTasks]);
+  }, [groupTasks, teamConfig]);
 
   const memberCompliance = useMemo<MemberCompliance[]>(
     () =>
       buildMemberCompliance(
         groupTaskRows,
-        settings.mapping.actualEndDate,
+        teamConfig,
         loadedRange,
         dueEdits,
       ),
-    [groupTaskRows, settings.mapping.actualEndDate, loadedRange, dueEdits],
+    [groupTaskRows, teamConfig, loadedRange, dueEdits],
   );
 
   // Bảng task con ở tab G-Task hiện đủ mọi task con, nên kiểm tra tất cả chứ
@@ -276,29 +288,32 @@ export function PmView() {
     const byId = new Map<number, SubtaskCheck>();
     for (const row of groupTaskRows) {
       for (const task of row.children) {
-        if (!isEvaluatedSubtask(task)) continue;
+        const resolved = resolveProjectConfig(teamConfig, task.projectId);
+        if (!isEvaluatedSubtask(task, resolved)) continue;
         byId.set(
           task.id,
-          checkSubtask(
-            task,
-            row.issueKey,
-            settings.mapping.actualEndDate,
-            dueEdits?.[task.id] ?? null,
-          ),
+          checkSubtask(task, row.issueKey, resolved.fields, dueEdits?.[task.id] ?? null),
         );
       }
     }
     return byId;
-  }, [groupTaskRows, settings.mapping.actualEndDate, dueEdits]);
+  }, [groupTaskRows, teamConfig, dueEdits]);
 
-  const rescheduleFieldExists = useMemo(
-    () => groupTaskRows.some((row) => row.children.some(hasRescheduleField)),
-    [groupTaskRows],
-  );
+  // Field dời hạn mà ít nhất một project trong kết quả chưa tạo.
+  const missingFields = useMemo(() => {
+    const names = new Set<string>();
+    for (const member of memberCompliance) {
+      for (const check of member.checks) {
+        const fields = resolveProjectConfig(teamConfig, check.task.projectId).fields;
+        for (const name of missingRescheduleFields(check.task, fields)) names.add(name);
+      }
+    }
+    return [...names];
+  }, [memberCompliance, teamConfig]);
 
   const subtaskIds = useMemo(
-    () => evaluatedSubtaskIds(groupTaskRows, settings.mapping.actualEndDate, loadedRange),
-    [groupTaskRows, settings.mapping.actualEndDate, loadedRange],
+    () => evaluatedSubtaskIds(groupTaskRows, teamConfig, loadedRange),
+    [groupTaskRows, teamConfig, loadedRange],
   );
   const unreadSubtaskIds = useMemo(
     () => subtaskIds.filter((id) => !dueEdits || !(id in dueEdits)),
@@ -371,12 +386,20 @@ export function PmView() {
               : "Chưa kết nối — vào Cài đặt ở trang chính để nhập API key."}
           </p>
         </div>
-        <Link
-          href="/"
-          className="flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          ← Quay lại báo cáo
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/config"
+            className="flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Cấu hình team
+          </Link>
+          <Link
+            href="/"
+            className="flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            ← Quay lại báo cáo
+          </Link>
+        </div>
       </header>
 
       <section className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
@@ -506,6 +529,7 @@ export function PmView() {
                 rows={groupTaskRows}
                 domain={domain}
                 checks={subtaskChecks}
+                teamConfig={teamConfig}
                 onUpdate={updateGroupTask}
               />
             </>
@@ -516,7 +540,7 @@ export function PmView() {
               members={memberCompliance}
               range={loadedRange}
               domain={domain}
-              hasRescheduleField={rescheduleFieldExists}
+              missingFields={missingFields}
               dueHistory={{
                 read: subtaskIds.length - unreadSubtaskIds.length,
                 total: subtaskIds.length,

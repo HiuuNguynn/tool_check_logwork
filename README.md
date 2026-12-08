@@ -159,15 +159,28 @@ Khi đó app tự kết nối, không cần ai nhập gì. Key trong trình duy�
 
 Nút **Xuất CSV** xuất đúng bảng đang xem (kèm BOM nên mở bằng Excel không lỗi font).
 
-## Custom field
+## Cấu hình team (`/config`)
 
-`Re-estimate hours` và `Actual End-date` là **custom field**, mỗi project khai báo riêng.
-Tool dò theo tên, bỏ qua khác biệt hoa thường / dấu cách / dấu gạch ngang.
+Tên custom field (`Actual End-date`, `Re-estimate hours`, `Reschedule`, `Made by`,
+`Point`…) và loại issue (loại nào là G-Task, loại nào là Bug/Feedback không đánh giá
+như subtask) **dùng chung cho cả team**, sửa ở trang **Cấu hình team** (nút trên màn
+PM). Có một bộ tên mặc định, project nào đặt tên khác (VD `Story Point` thay cho
+`Point`, `Severity` thay cho `Bug Severity`) thì chọn riêng cho project đó — trang
+đọc danh sách field thật của project để chọn, và báo field nào project chưa tạo.
 
-Project **không** khai báo field thì cột hiện `n/a` và **không** bị tính là vi phạm —
-tránh báo sai cho những project vốn dĩ không có field đó.
+Tool dò theo tên, bỏ qua khác biệt hoa thường / dấu cách / dấu gạch ngang. Project
+**không** khai báo field thì cột hiện `n/a` và **không** bị tính là vi phạm — tránh
+báo sai cho những project vốn dĩ không có field đó.
 
-Nếu project của bạn đặt tên khác, sửa trong **Cài đặt → Tên custom field**.
+Cấu hình lưu thành file JSON trên server đang chạy tool, mặc định
+`data/team-config.json` (đổi bằng biến môi trường `TEAM_CONFIG_PATH`, không commit
+vào repo). Muốn lưu phải có API key Backlog hợp lệ, tool ghi lại ai lưu lần cuối; hai
+người sửa cùng lúc thì người lưu sau được báo tải lại trang thay vì ghi đè mất thay
+đổi của người trước. Chưa ai lưu thì dùng mặc định của tool. Không chạy được trên
+nền tảng không có ổ đĩa lâu dài (VD Vercel) — cần `npm start` trên server riêng.
+
+Tên field trước đây chỉnh trong **Cài đặt** (lưu riêng từng trình duyệt) không còn
+dùng nữa; ai đã đổi tên ở đó thì khai lại ở trang Cấu hình team.
 
 ## ACMS token (chấm công + time dự án)
 

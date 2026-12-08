@@ -1,3 +1,4 @@
+import { matchesAny, type ResolvedConfig } from "./team-config";
 import type { ChildTask } from "./types";
 
 /**
@@ -39,14 +40,13 @@ export function parseSubtaskTag(summary: string): SubtaskTag | null {
 }
 
 /**
- * Subtask được đánh giá: bỏ ticket Bug/Feedback (guideline không đánh giá bug
- * như một task riêng), G-Task lồng nhau, và subtask bị Cancel (đóng vì không
- * thực hiện / không hợp lệ / trùng lặp).
+ * Subtask được đánh giá: bỏ loại issue không đánh giá như Bug/Feedback (guideline
+ * không đánh giá bug như một task riêng), G-Task lồng nhau — cả hai theo Cấu hình
+ * team — và subtask bị Cancel (đóng vì không thực hiện / không hợp lệ / trùng lặp).
  */
-export function isEvaluatedSubtask(task: ChildTask): boolean {
-  const type = task.issueTypeName.toLowerCase();
-  if (/bug|feedback/.test(type)) return false;
-  if (type.replace(/[\s_-]+/g, "") === "gtask") return false;
+export function isEvaluatedSubtask(task: ChildTask, config: ResolvedConfig): boolean {
+  if (matchesAny(task.issueTypeName, config.excludedTypes)) return false;
+  if (matchesAny(task.issueTypeName, config.groupTaskTypes)) return false;
   return !/^cancel/i.test(task.statusName.trim());
 }
 
@@ -65,11 +65,14 @@ const REQUIRED: { label: string; matches: (tag: SubtaskTag) => boolean }[] = [
   { label: "[itst][Tester]", matches: (tag) => tag.code === "itst" && tag.role === "Tester" },
 ];
 
-export function checkRequiredSubtasks(tasks: ChildTask[]): {
+export function checkRequiredSubtasks(
+  tasks: ChildTask[],
+  config: ResolvedConfig,
+): {
   missingRequired: string[];
   offConventionCount: number;
 } {
-  const evaluated = tasks.filter(isEvaluatedSubtask);
+  const evaluated = tasks.filter((task) => isEvaluatedSubtask(task, config));
   const tags = evaluated
     .map((task) => parseSubtaskTag(task.summary))
     .filter((tag): tag is SubtaskTag => tag !== null);

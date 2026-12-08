@@ -1,6 +1,12 @@
 import { localDateKey, toDateKey } from "./date";
-import { isFinishedStatus, normalizeFieldName } from "./report";
+import { isFinishedStatus } from "./report";
 import { isEvaluatedSubtask } from "./subtask";
+import {
+  normalizeName,
+  resolveProjectConfig,
+  type FieldNames,
+  type TeamConfig,
+} from "./team-config";
 import type {
   ChildTask,
   ComplianceViolation,
@@ -11,14 +17,6 @@ import type {
 } from "./types";
 
 /**
- * Tên custom field theo Guideline đo Performance (Trục Tiến độ, mục 2). Project
- * chưa tạo field thì bỏ qua các check dời hạn, giống cách tool xử lý Actual End-date.
- */
-const RESCHEDULE_FIELD = "Reschedule";
-const RESCHEDULE_REASON_FIELD = "Reschedule Reason";
-const RESCHEDULE_EVIDENCE_FIELD = "Reschedule Evidence";
-
-/**
  * Số subtask tối đa mỗi lần đọc lịch sử sửa Due date. Mỗi subtask tốn ít nhất 1
  * request (Backlog giới hạn 600 request đọc/phút), nên chặn lại để không ăn hết quota.
  */
@@ -27,9 +25,13 @@ export const DUE_HISTORY_LIMIT = 300;
 /** Dưới ngưỡng này thì kết quả tiến độ của kỳ cần PQA xác nhận lại (mục 10). */
 export const COMPLIANCE_THRESHOLD = 0.9;
 
+/**
+ * Tên field lấy từ Cấu hình team. Project chưa tạo field thì bỏ qua check dùng
+ * field đó, giống cách tool xử lý Actual End-date.
+ */
 function findField(task: ChildTask, wanted: string) {
-  const target = normalizeFieldName(wanted);
-  return task.customFields.find((field) => normalizeFieldName(field.name) === target);
+  const target = normalizeName(wanted);
+  return task.customFields.find((field) => normalizeName(field.name) === target);
 }
 
 /** Giá trị custom field dạng chữ: list/checkbox trả {name} hoặc mảng {name}. */
@@ -44,8 +46,11 @@ function fieldText(value: unknown): string {
   return "";
 }
 
-export function hasRescheduleField(task: ChildTask): boolean {
-  return findField(task, RESCHEDULE_FIELD) !== undefined;
+/** Field dời hạn mà subtask (tức project của nó) chưa có, theo tên trong Cấu hình team. */
+export function missingRescheduleFields(task: ChildTask, fields: FieldNames): string[] {
+  return [fields.reschedule, fields.rescheduleReason, fields.rescheduleEvidence].filter(
+    (name) => findField(task, name) === undefined,
+  );
 }
 
 /**
@@ -72,11 +77,11 @@ function lateDueEdits(task: ChildTask, edits: DueDateEdit[]): DueDateEdit[] {
 export function checkSubtask(
   task: ChildTask,
   groupTaskKey: string,
-  actualEndFieldName: string,
+  fields: FieldNames,
   dueEdits: DueDateEdit[] | null,
 ): SubtaskCheck {
   const violations: ComplianceViolation[] = [];
-  const actualEndField = findField(task, actualEndFieldName);
+  const actualEndField = findField(task, fields.actualEndDate);
   const actualEndDate = toDateKey(actualEndField?.value);
 
   if (task.assigneeId === null) {
@@ -99,15 +104,16 @@ export function checkSubtask(
     });
   }
 
-  if (fieldText(findField(task, RESCHEDULE_FIELD)?.value)) {
-    const reason = fieldText(findField(task, RESCHEDULE_REASON_FIELD)?.value);
-    const evidence = fieldText(findField(task, RESCHEDULE_EVIDENCE_FIELD)?.value);
-    if (!reason) {
+  if (fieldText(findField(task, fields.reschedule)?.value)) {
+    const reasonField = findField(task, fields.rescheduleReason);
+    const evidenceField = findField(task, fields.rescheduleEvidence);
+    const reason = fieldText(reasonField?.value);
+    if (reasonField && !reason) {
       violations.push({
         code: "RESCHEDULE_NO_REASON",
         message: "Có Reschedule nhưng chưa chọn Reschedule Reason",
       });
-    } else if (/^E\d/i.test(reason) && !evidence) {
+    } else if (/^E\d/i.test(reason) && evidenceField && !fieldText(evidenceField.value)) {
       violations.push({
         code: "RESCHEDULE_NO_EVIDENCE",
         message: "Lý do nhóm E nhưng thiếu Reschedule Evidence",
@@ -140,8 +146,8 @@ export type DateRange = { from: string; to: string };
  * Subtask chưa điền ngày nào thì không xếp được vào kỳ: còn mở thì vẫn giữ để
  * thấy mà sửa, đã Closed thì bỏ.
  */
-function inRange(task: ChildTask, actualEndFieldName: string, range: DateRange): boolean {
-  const actualEndDate = toDateKey(findField(task, actualEndFieldName)?.value);
+function inRange(task: ChildTask, fields: FieldNames, range: DateRange): boolean {
+  const actualEndDate = toDateKey(findField(task, fields.actualEndDate)?.value);
   const date = actualEndDate ?? task.dueDate ?? task.startDate;
   if (!date) return !isFinishedStatus({ id: task.statusId, name: task.statusName });
   return date >= range.from && date <= range.to;
@@ -150,29 +156,32 @@ function inRange(task: ChildTask, actualEndFieldName: string, range: DateRange):
 /** Subtask được đánh giá và nằm trong khoảng ngày, kèm key G-Task cha. */
 function subtasksInRange(
   rows: GroupTaskRow[],
-  actualEndFieldName: string,
+  config: TeamConfig,
   range: DateRange,
-): { task: ChildTask; groupTaskKey: string }[] {
+): { task: ChildTask; groupTaskKey: string; fields: FieldNames }[] {
   return rows.flatMap((row) =>
-    row.children
-      .filter((task) => isEvaluatedSubtask(task) && inRange(task, actualEndFieldName, range))
-      .map((task) => ({ task, groupTaskKey: row.issueKey })),
+    row.children.flatMap((task) => {
+      const resolved = resolveProjectConfig(config, task.projectId);
+      return isEvaluatedSubtask(task, resolved) && inRange(task, resolved.fields, range)
+        ? [{ task, groupTaskKey: row.issueKey, fields: resolved.fields }]
+        : [];
+    }),
   );
 }
 
 export function buildMemberCompliance(
   rows: GroupTaskRow[],
-  actualEndFieldName: string,
+  config: TeamConfig,
   range: DateRange,
   dueEdits: Record<number, DueDateEdit[]> | null,
 ): MemberCompliance[] {
   const byMember = new Map<number | null, MemberCompliance>();
 
-  for (const { task, groupTaskKey } of subtasksInRange(rows, actualEndFieldName, range)) {
+  for (const { task, groupTaskKey, fields } of subtasksInRange(rows, config, range)) {
     const check = checkSubtask(
       task,
       groupTaskKey,
-      actualEndFieldName,
+      fields,
       dueEdits ? (dueEdits[task.id] ?? null) : null,
     );
 
@@ -203,8 +212,8 @@ export function buildMemberCompliance(
 /** Id các subtask được đánh giá trong khoảng ngày, để đọc lịch sử sửa Due date. */
 export function evaluatedSubtaskIds(
   rows: GroupTaskRow[],
-  actualEndFieldName: string,
+  config: TeamConfig,
   range: DateRange,
 ): number[] {
-  return subtasksInRange(rows, actualEndFieldName, range).map(({ task }) => task.id);
+  return subtasksInRange(rows, config, range).map(({ task }) => task.id);
 }

@@ -43,17 +43,6 @@ export type BacklogIssue = {
   customFields?: BacklogCustomField[];
 };
 
-/** Tên custom field có thể tuỳ biến theo project. */
-export type FieldMapping = {
-  reEstimateHours: string;
-  actualEndDate: string;
-};
-
-export const DEFAULT_FIELD_MAPPING: FieldMapping = {
-  reEstimateHours: "Re-estimate hours",
-  actualEndDate: "Actual End-date",
-};
-
 export type RuleCode =
   | "MISSING_DATE"
   | "DATE_MISMATCH"
@@ -192,6 +181,7 @@ export type ChildTask = {
   id: number;
   issueKey: string;
   summary: string;
+  projectId: number;
   statusId: number;
   statusName: string;
   issueTypeName: string;

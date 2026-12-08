@@ -20,6 +20,8 @@ import { TicketTable } from "./TicketTable";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { weekdayLabel } from "@/lib/date";
 import { buildDailyRows, formatHours, inRange, toIssueRow } from "@/lib/report";
+import { resolveProjectConfig } from "@/lib/team-config";
+import { useTeamConfig } from "@/lib/use-team-config";
 import {
   authHeaders,
   DEFAULT_SETTINGS,
@@ -47,6 +49,7 @@ export function ReportApp() {
   const searchParams = useSearchParams();
 
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const { config: teamConfig } = useTeamConfig();
   const [ready, setReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -224,7 +227,9 @@ export function ReportApp() {
   const rows = useMemo(() => {
     if (!issues) return [];
     return issues
-      .map((issue) => toIssueRow(issue, settings.mapping))
+      .map((issue) =>
+        toIssueRow(issue, resolveProjectConfig(teamConfig, issue.projectId).fields),
+      )
       .filter((row) => inRange(row.workDate, filters.from, filters.to))
       .filter((row) => !filters.onlyViolations || row.violations.length > 0)
       .sort(
@@ -232,7 +237,7 @@ export function ReportApp() {
           (a.workDate ?? "").localeCompare(b.workDate ?? "") ||
           a.issueKey.localeCompare(b.issueKey),
       );
-  }, [issues, settings.mapping, filters.from, filters.to, filters.onlyViolations]);
+  }, [issues, teamConfig, filters.from, filters.to, filters.onlyViolations]);
 
   const dailyRows = useMemo(
     () =>

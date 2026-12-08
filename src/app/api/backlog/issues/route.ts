@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { errorResponse, parseIdList } from "@/lib/api-route";
 import { credentialsFromRequest, fetchIssues } from "@/lib/backlog";
 import { shiftDays } from "@/lib/date";
+import { readTeamConfig } from "@/lib/team-config-store";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
       statusIds: parseIdList(params.get("statusIds")),
       since: shiftDays(from, -RANGE_PADDING_DAYS),
       until: shiftDays(to, RANGE_PADDING_DAYS),
-    });
+    }, await readTeamConfig());
 
     return NextResponse.json(result);
   } catch (error) {

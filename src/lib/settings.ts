@@ -1,14 +1,11 @@
 "use client";
 
-import { DEFAULT_FIELD_MAPPING, type FieldMapping } from "./types";
-
 const STORAGE_KEY = "logwork.settings.v1";
 
 export type Settings = {
   domain: string;
   apiKey: string;
   acmsToken: string;
-  mapping: FieldMapping;
   targetHours: number;
 };
 
@@ -16,7 +13,6 @@ export const DEFAULT_SETTINGS: Settings = {
   domain: process.env.NEXT_PUBLIC_BACKLOG_DOMAIN ?? "",
   apiKey: "",
   acmsToken: "",
-  mapping: DEFAULT_FIELD_MAPPING,
   targetHours: 8,
 };
 
@@ -30,7 +26,6 @@ export function loadSettings(): Settings {
       domain: parsed.domain || DEFAULT_SETTINGS.domain,
       apiKey: parsed.apiKey || "",
       acmsToken: parsed.acmsToken || "",
-      mapping: { ...DEFAULT_FIELD_MAPPING, ...(parsed.mapping ?? {}) },
       targetHours:
         typeof parsed.targetHours === "number" && parsed.targetHours > 0
           ? parsed.targetHours

@@ -10,6 +10,7 @@ import {
   isGroupTask,
   updateActualHours,
 } from "@/lib/backlog";
+import { readTeamConfig } from "@/lib/team-config-store";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,9 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json(await fetchGroupTasks(creds, { projectIds, from, to }));
+    return NextResponse.json(
+      await fetchGroupTasks(creds, { projectIds, from, to }, await readTeamConfig()),
+    );
   } catch (error) {
     return errorResponse(error);
   }
@@ -54,7 +57,7 @@ export async function PATCH(request: Request) {
     }
 
     const issue = await fetchIssue(creds, issueId);
-    if (!isGroupTask(issue)) {
+    if (!isGroupTask(issue, await readTeamConfig())) {
       throw new BacklogError(`${issue.issueKey} không phải G-Task, không cập nhật.`, 400);
     }
 

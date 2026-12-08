@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 
 import { formatHours } from "@/lib/report";
 import { isEvaluatedSubtask, parseSubtaskTag } from "@/lib/subtask";
+import { resolveProjectConfig, type TeamConfig } from "@/lib/team-config";
 import type { ChildTask, GroupTaskRow, SubtaskCheck } from "@/lib/types";
 
 type Props = {
@@ -11,13 +12,14 @@ type Props = {
   domain: string;
   /** Kết quả kiểm tra dữ liệu của từng subtask, key: id subtask. */
   checks: Map<number, SubtaskCheck>;
+  teamConfig: TeamConfig;
   /** Ghi tổng Actual Hours task con vào G-Task; throw nếu Backlog báo lỗi. */
   onUpdate: (issueId: number) => Promise<void>;
 };
 
 const PAGE_SIZES = [20, 50, 100] as const;
 
-export function GroupTaskTable({ rows, domain, checks, onUpdate }: Props) {
+export function GroupTaskTable({ rows, domain, checks, teamConfig, onUpdate }: Props) {
   const [updating, setUpdating] = useState<Set<number>>(new Set());
   const [errors, setErrors] = useState<Record<number, string>>({});
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
@@ -180,7 +182,12 @@ export function GroupTaskTable({ rows, domain, checks, onUpdate }: Props) {
                   {isOpen && (
                     <tr className="bg-slate-50/60">
                       <td colSpan={12} className="py-2 pr-3 pl-11">
-                        <ChildTaskTable tasks={row.children} domain={domain} checks={checks} />
+                        <ChildTaskTable
+                          tasks={row.children}
+                          domain={domain}
+                          checks={checks}
+                          teamConfig={teamConfig}
+                        />
                       </td>
                     </tr>
                   )}
@@ -241,10 +248,12 @@ function ChildTaskTable({
   tasks,
   domain,
   checks,
+  teamConfig,
 }: {
   tasks: ChildTask[];
   domain: string;
   checks: Map<number, SubtaskCheck>;
+  teamConfig: TeamConfig;
 }) {
   return (
     <div className="max-h-80 overflow-y-auto">
@@ -265,7 +274,10 @@ function ChildTaskTable({
         </thead>
         <tbody>
           {tasks.map((task) => {
-            const evaluated = isEvaluatedSubtask(task);
+            const evaluated = isEvaluatedSubtask(
+              task,
+              resolveProjectConfig(teamConfig, task.projectId),
+            );
             const tag = evaluated ? parseSubtaskTag(task.summary) : null;
             const violations = checks.get(task.id)?.violations ?? [];
             return (

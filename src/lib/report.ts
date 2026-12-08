@@ -1,5 +1,6 @@
 import { eachDay, isWeekend, toDateKey, weekdayOf } from "./date";
 import { checkRequiredSubtasks } from "./subtask";
+import { normalizeName, type FieldNames, type ResolvedConfig } from "./team-config";
 import type {
   AcmsDailyData,
   BacklogIssue,
@@ -7,7 +8,6 @@ import type {
   ChildTask,
   ChildTotal,
   DayStatus,
-  FieldMapping,
   GroupTaskRow,
   IssueRow,
   LeaveType,
@@ -22,16 +22,11 @@ export function isPaidDayOff(leaveType: LeaveType): boolean {
   return leaveType === "paid_leave" || leaveType === "holiday";
 }
 
-/** "Re-estimate hours" / "re_estimate hours" / "Re Estimate Hours" -> "reestimatehours" */
-export function normalizeFieldName(name: string): string {
-  return name.toLowerCase().replace(/[\s_\-–—/.()]+/g, "");
-}
-
 function findCustomField(issue: BacklogIssue, wanted: string) {
-  const target = normalizeFieldName(wanted);
+  const target = normalizeName(wanted);
   if (!target) return undefined;
   return issue.customFields?.find(
-    (field) => normalizeFieldName(field.name) === target,
+    (field) => normalizeName(field.name) === target,
   );
 }
 
@@ -102,12 +97,13 @@ export function checkRules(row: Omit<IssueRow, "violations">): RuleViolation[] {
   return violations;
 }
 
+/** @param fields Tên field theo Cấu hình team của project chứa ticket. */
 export function toIssueRow(
   issue: BacklogIssue,
-  mapping: FieldMapping,
+  fields: FieldNames,
 ): IssueRow {
-  const reEstimateField = findCustomField(issue, mapping.reEstimateHours);
-  const actualEndField = findCustomField(issue, mapping.actualEndDate);
+  const reEstimateField = findCustomField(issue, fields.reEstimateHours);
+  const actualEndField = findCustomField(issue, fields.actualEndDate);
 
   const startDate = toDateKey(issue.startDate);
   const dueDate = toDateKey(issue.dueDate);
@@ -348,6 +344,7 @@ export function toChildTask(issue: BacklogIssue): ChildTask {
     id: issue.id,
     issueKey: issue.issueKey,
     summary: issue.summary,
+    projectId: issue.projectId,
     statusId: issue.status?.id ?? 0,
     statusName: issue.status?.name ?? "",
     issueTypeName: issue.issueType?.name ?? "",
@@ -375,6 +372,7 @@ export function toGroupTaskRow(
   issue: BacklogIssue,
   childTotal: ChildTotal | undefined,
   today: string,
+  config: ResolvedConfig,
 ): GroupTaskRow {
   const actualHours = toNumber(issue.actualHours);
   const childActualHours = childTotal?.actualHours ?? 0;
@@ -396,6 +394,6 @@ export function toGroupTaskRow(
     // G-Task chưa điền Actual và không có giờ con nào thì coi như đã khớp (0 = 0).
     actualMismatch: !sameHours(actualHours ?? 0, childActualHours),
     dueAlert: !isFinishedStatus(issue.status) && (dueDate === null || dueDate <= today),
-    ...checkRequiredSubtasks(children),
+    ...checkRequiredSubtasks(children, config),
   };
 }
