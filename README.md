@@ -41,8 +41,9 @@ Chọn project + khoảng ngày rồi bấm **Kiểm tra**. Có 3 tab:
   sách task con.
   - Task con có thể có task con của nó (task **cháu**, VD MDOC: G-Task → Task gom
     việc → Task từng ngày). Tool đọc hết các cấp, task cháu hiện ngay dưới task cha
-    (dấu ↳) và được check y như task con: subtask bắt buộc, quy ước tên, Tuân thủ
-    dữ liệu. Riêng tổng Actual Hours vẫn chỉ cộng task con trực tiếp, vì task cấp 2
+    (dấu ↳) và được check y như task con (subtask bắt buộc, Tuân thủ dữ liệu), trừ
+    quy ước tên `[mã][Role]` chỉ bắt buộc với task con trực tiếp — task cháu đặt tên
+    tự do, đặt đúng tag thì vẫn được tính cho subtask bắt buộc. Riêng tổng Actual Hours vẫn chỉ cộng task con trực tiếp, vì task cấp 2
     có nơi đã gồm giờ của cấp 3, có nơi chưa — cộng thêm có thể bị trùng.
   - Actual của G-Task khác tổng task con → tô vàng, hiện nút **Update** (rê chuột
     vào để xem số giờ sẽ ghi). Bấm nút thì server tính lại tổng task con ngay lúc

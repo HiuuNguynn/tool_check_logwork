@@ -76,11 +76,15 @@ export function checkRequiredSubtasks(
   const tags = evaluated
     .map((task) => parseSubtaskTag(task.summary))
     .filter((tag): tag is SubtaskTag => tag !== null);
+  // Quy ước tên chỉ bắt buộc với task con trực tiếp; task cháu đặt tên tự do,
+  // nhưng nếu đặt đúng tag thì vẫn được tính cho subtask bắt buộc ở trên.
+  const directChildren = evaluated.filter((task) => task.depth === 1);
 
   return {
     missingRequired: REQUIRED.filter((rule) => !tags.some(rule.matches)).map(
       (rule) => rule.label,
     ),
-    offConventionCount: evaluated.length - tags.length,
+    offConventionCount: directChildren.filter((task) => !parseSubtaskTag(task.summary))
+      .length,
   };
 }

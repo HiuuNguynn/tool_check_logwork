@@ -358,6 +358,13 @@ function ChildTaskTable({
                     <span className="text-emerald-700">
                       [{tag.code}][{tag.role}]
                     </span>
+                  ) : task.depth > 1 ? (
+                    <span
+                      className="text-slate-400"
+                      title="Task cháu không bắt buộc đặt tên theo quy ước"
+                    >
+                      —
+                    </span>
                   ) : (
                     <span
                       className="text-amber-800"
